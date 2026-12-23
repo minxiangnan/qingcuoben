@@ -1,0 +1,79 @@
+name: qingcuoben-local
+services:
+  mysql:
+    image: mysql:8.0.46
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run scripts/start.sh first}
+      MYSQL_DATABASE: qingcuoben
+      MYSQL_USER: qcb
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      TZ: Asia/Shanghai
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--default-time-zone=+08:00"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./infra/mysql/01-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -uqcb qingcuoben -e 'SELECT 1 FROM users LIMIT 1'"]
+      interval: 4s
+      timeout: 5s
+      retries: 30
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - rustfs-data:/data
+  api:
+    build: ./services/api
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+    environment:
+      ENV: prod
+      MODEL_CONFIG_KEY: ${MODEL_CONFIG_KEY:?Set MODEL_CONFIG_KEY}
+      DATABASE_URL: mysql+asyncmy://qcb:${MYSQL_PASSWORD}@mysql:3306/qingcuoben?charset=utf8mb4
+      S3_ENDPOINT: http://rustfs:9000
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      FILE_SIGN_SECRET: ${FILE_SIGN_SECRET:?Set FILE_SIGN_SECRET}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-}
+      IMAGE_MODEL: ${IMAGE_MODEL:-}
+      MINIMAX_API_KEY: ${MINIMAX_API_KEY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=4)"]
+      interval: 10s
+      start_period: 40s
+      timeout: 6s
+      retries: 6
+  web:
+    build: ./apps/parent_web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${QCB_BIND:-127.0.0.1}:${QCB_PORT:?Run scripts/start.sh first}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/api/health"]
+      interval: 10s
+      start_period: 15s
+      timeout: 6s
+      retries: 5
+volumes:
+  mysql-data:
+  rustfs-data:

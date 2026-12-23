@@ -1,0 +1,30 @@
+[project]
+name = "qingcuoben-api"
+version = "0.1.0"
+description = "清错本 后端 API(FastAPI)"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "sqlalchemy[asyncio]>=2.0.36",
+  "asyncmy>=0.2.10",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "python-multipart>=0.0.17",
+  "pyjwt>=2.9",
+  "bcrypt>=4.2",
+  "httpx>=0.27",
+  "boto3>=1.35",
+  "pillow>=11.0",
+  "numpy>=2.1",
+  "opencv-python-headless>=4.10",
+  "alembic>=1.14",
+  "cryptography>=51.0.0",
+  "chinesecalendar>=1.12.1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "pytest-asyncio>=0.24"]
+
+[tool.uv]
+package = false
